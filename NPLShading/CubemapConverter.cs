@@ -95,7 +95,7 @@ namespace ShaderServant
 				cubemap.Apply();
 				return cubemap;
 			}
-			ShaderServant.PluginLogger.LogWarning($"Cannot be converted to Cubemap: {tempTex} ({tempTex.width}x{tempTex.height})");
+			Debug.LogWarning($"キューブマップに変換できません: {tempTex} ({tempTex.width}x{tempTex.height})");
 			return null;
 		}
 
@@ -136,7 +136,7 @@ namespace ShaderServant
 		{
 			if (cubeMapSize < 1)
 			{
-				ShaderServant.PluginLogger.LogWarning($"Cannot be converted to Cubemap, too small: {sourceTex} ({sourceTex.width}x{sourceTex.height})");
+				Debug.LogWarning($"キューブマップには画像が小さすぎます: {sourceTex} ({sourceTex.width}x{sourceTex.height})");
 				return null;
 			}
 

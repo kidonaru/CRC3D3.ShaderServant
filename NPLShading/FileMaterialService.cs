@@ -1,102 +1,71 @@
-﻿using BepInEx;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
+using BepInEx;
+using BepInEx.Logging;
 using UnityEngine;
-using Object = UnityEngine.Object;
 
 namespace ShaderServant
 {
-	internal static class FileMaterialService
+	internal sealed class FileMaterialService
 	{
-		internal static readonly string ShaderDirectory = Paths.GameRootPath + "\\ShaderServantPacks";
-		internal const string ShadersLoadedTextFileName = "ShaderReport.txt";
+		private readonly Dictionary<string, Material> names = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+		private readonly Dictionary<string, Material> shaders = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
 
-		internal static Material[] Materials { get; private set; }
+		internal Material ByName(string name) => names.TryGetValue(name, out var mat) ? mat : null;
+		internal Material ByShader(string name) => shaders.TryGetValue(name, out var mat) ? mat : null;
 
-		internal static void LoadAndListShadersAndMaterials()
+		internal void Load(ManualLogSource log)
 		{
-			var shaderMaterialBundles = GetAllShaderMaterialBundles()
-				.ToArray();
-			if (shaderMaterialBundles.Length <= 0)
-			{
-				ShaderServant.PluginLogger.LogError("ShaderServant has nothing to load! ShaderServant will disable itself now...");
-				return;
-			}
-
-			var materialList = LoadMaterialsFromBundles(shaderMaterialBundles)
-				.ToArray();
-
-			Materials = materialList;
-			CreateShaderListTextFile();
-		}
-
-		private static IEnumerable<string> GetAllShaderMaterialBundles()
-		{
+			var directory = Path.Combine(Paths.GameRootPath, "ShaderServantPacks");
+			var report = new StringBuilder();
 			try
 			{
-				return Directory.EnumerateFiles(ShaderDirectory);
-			}
-			catch (DirectoryNotFoundException)
-			{
-				return Enumerable.Empty<string>();
-			}
-		}
-
-		private static IEnumerable<Material> LoadMaterialsFromBundles(IEnumerable<string> shaderMaterialBundles)
-		{
-			var materials = new List<Material>();
-			foreach (var shaderMaterialBundle in shaderMaterialBundles)
-			{
-				if (Path.GetFileName(shaderMaterialBundle).Equals(ShadersLoadedTextFileName))
+				Directory.CreateDirectory(directory);
+				var files = Directory.GetFiles(directory);
+				Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+				foreach (var file in files)
 				{
-					continue;
+					if (Path.GetFileName(file).Equals("ShaderReport.txt", StringComparison.OrdinalIgnoreCase))
+						continue;
+					AssetBundle bundle = null;
+					try
+					{
+						bundle = AssetBundle.LoadFromFile(file);
+						if (bundle == null)
+						{
+							log.LogWarning($"シェーダーパックを開けません: {file}");
+							continue;
+						}
+						foreach (var mat in bundle.LoadAllAssets<Material>())
+						{
+							if (!mat.shader.isSupported || mat.shader.name == "Hidden/InternalErrorShader")
+							{
+								log.LogWarning($"未対応のシェーダーです: {mat.name} ({mat.shader.name})");
+								continue;
+							}
+							names.TryAdd(mat.name, mat);
+							shaders.TryAdd(mat.shader.name, mat);
+							report.AppendLine($"{mat.shader.name}\t{mat.name}");
+						}
+					}
+					catch (Exception e)
+					{
+						log.LogWarning($"シェーダーパックを読み込めません: {file} ({e.Message})");
+					}
+					finally
+					{
+						bundle?.Unload(false);
+					}
 				}
-
-				var materialCollection = LoadBundleAndExtractMaterials(shaderMaterialBundle);
-				materials.AddRange(materialCollection);
+				log.LogInfo($"外部マテリアルを {names.Count} 件読み込みました");
+				File.WriteAllText(Path.Combine(directory, "ShaderReport.txt"), report.ToString());
 			}
-
-			return materials;
-		}
-
-		private static Material[] LoadBundleAndExtractMaterials(string shaderMaterialBundle)
-		{
-			try
+			catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
 			{
-				//Returns null rather than throwing for non-bundles or bundles that are already loaded.
-				var bundle = AssetBundle.LoadFromFile(shaderMaterialBundle);
-				if (bundle == null)
-				{
-					ShaderServant.PluginLogger.LogError($"Failed to load {shaderMaterialBundle}, are you sure this is an asset bundle that isn't already loaded?");
-					return Array.Empty<Material>();
-				}
-
-				var materials = bundle.LoadAllAssets<Material>();
-				bundle.Unload(false);
-				return materials ?? Array.Empty<Material>();
+				log.LogWarning($"シェーダーフォルダーにアクセスできません: {directory} ({e.Message})");
 			}
-			catch (Exception e)
-			{
-				ShaderServant.PluginLogger.LogError($"Failed to load {shaderMaterialBundle}: {e.Message}");
-				return Array.Empty<Material>();
-			}
-		}
-
-		private static void CreateShaderListTextFile()
-		{
-			var shaderReport = new StringBuilder();
-
-			foreach (var mat in Materials)
-			{
-				ShaderServant.PluginLogger.LogInfo($"\"{mat.shader.name}\" is declared by \"{mat.name}\"");
-				shaderReport.AppendLine($"\nShader: {mat.shader.name}\nMaterial: {mat.name}\n");
-			}
-
-			var shaderReportOutputPath = Path.Combine(ShaderDirectory, ShadersLoadedTextFileName);
-			File.WriteAllText(shaderReportOutputPath, shaderReport.ToString());
 		}
 	}
 }
