@@ -1,51 +1,54 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using BepInEx;
-using CRC3D3.ModItemExplorer.Plugin;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace ShaderServant
 {
 	[BepInPlugin("CRC3D3.ShaderServant", "CRC3D3.ShaderServant", "1.5.0")]
-	[BepInDependency(MyPluginInfo.PLUGIN_GUID)]
-	public sealed class ShaderServant : BaseUnityPlugin, IMaterialProvider
+	public sealed class ShaderServant : BaseUnityPlugin
 	{
 		private readonly FileMaterialService packs = new FileMaterialService();
 
 		private void Awake()
 		{
 			packs.Load(Logger);
-			ModelLoader.MaterialProvider = this;
 			RenderPipelineManager.beginCameraRendering += LegacyPass.Enqueue;
 		}
 
 		private void OnDestroy()
 		{
 			RenderPipelineManager.beginCameraRendering -= LegacyPass.Enqueue;
-			if (ReferenceEquals(ModelLoader.MaterialProvider, this))
-				ModelLoader.MaterialProvider = null;
 		}
 
-		public Material CreateMaterial(MateData mate, Renderer renderer, int subMesh)
+		/// <summary>他のプラグインがリフレクションで呼ぶ。パックに対応するマテリアルが無ければ null</summary>
+		/// <param name="floats">.mate の Float プロパティの名前と値</param>
+		public Material CreateMaterial(
+			string sourceFileName,
+			string mateName,
+			string defMaterialName,
+			string shaderName,
+			IEnumerable<KeyValuePair<string, float>> floats,
+			Renderer renderer,
+			int subMesh)
 		{
 			const string tag = "_NPRMAT_";
 			const string suffix = "_SSKEYWORD";
-			var name = Path.GetFileNameWithoutExtension(mate.SourceFileName) ?? mate.Name;
+			var name = Path.GetFileNameWithoutExtension(sourceFileName) ?? mateName;
 			var pos = name.LastIndexOf(tag, StringComparison.OrdinalIgnoreCase);
 			var source = pos < 0 ? null : packs.ByName("com3d2mod_" + name.Substring(pos + tag.Length));
 			var npr = source != null;
 			if (!npr)
-				source = packs.ByName(mate.DefMaterialName) ?? packs.ByShader(mate.ShaderName);
+				source = packs.ByName(defMaterialName) ?? packs.ByShader(shaderName);
 			if (source == null)
 				return null;
 
 			var material = new Material(source);
-			foreach (var property in mate.Properties)
+			foreach (var property in floats)
 			{
-				if (property.Kind != MatePropertyKind.Float)
-					continue;
-				var key = property.Name;
+				var key = property.Key;
 				if (key.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
 					key = key.Substring(0, key.Length - suffix.Length);
 				else if (npr && key.Contains("Toggle"))
@@ -53,7 +56,7 @@ namespace ShaderServant
 				else
 					continue;
 
-				if (property.Float == 1f)
+				if (property.Value == 1f)
 					material.EnableKeyword(key.ToUpperInvariant());
 				else
 					material.DisableKeyword(key.ToUpperInvariant());
@@ -62,6 +65,7 @@ namespace ShaderServant
 			return material;
 		}
 
+		/// <summary>他のプラグインがリフレクションで呼ぶ</summary>
 		public Cubemap CreateCubemap(Texture2D texture)
 		{
 			if (texture.isReadable)

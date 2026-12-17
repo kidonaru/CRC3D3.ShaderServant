@@ -1,11 +1,11 @@
 # CRC3D3.ShaderServant
 
-ModItemExplorer でオブジェクトを生成するときに、外部シェーダーを使う BepInEx プラグインです。
+COM3D2 の `.mate` の情報から、外部シェーダーを使ったマテリアルを作る BepInEx プラグインです。ModItemExplorer は、オブジェクトを生成するときにこのプラグインを呼びます。
 
 ## 導入
 
 1. ゲームを終了します。
-2. `IMaterialProvider` に対応した `CRC3D3.ModItemExplorer.Plugin.dll` と `CRC3D3.ShaderServant.dll` を `BepInEx\plugins` 配下に置きます。
+2. `CRC3D3.ShaderServant.dll` を `BepInEx\plugins` 配下に置きます。
 3. ゲーム本体と同じ場所に `ShaderServantPacks` フォルダーを作ります。
 4. シェーダーと既定のマテリアルを含む AssetBundle をその直下に置きます。NPR 用のパック名は `nprshaders` です。
 5. ゲームを起動し、`ShaderServantPacks\ShaderReport.txt` で読み込んだシェーダー名とマテリアル名を確認します。
@@ -20,13 +20,21 @@ ModItemExplorer でオブジェクトを生成するときに、外部シェー�
 
 CRC3D3 の URP で旧シェーダーを表示するため、対象オブジェクトの `ForwardBase` パスを追加描画します。`ForwardAdd` の追加光源や COM3D2 固有のキャラクター用ステンシル処理は対象外です。
 
+## 他のプラグインから呼ぶ
+
+他のプラグインはこのプラグインを参照せず、GUID `CRC3D3.ShaderServant` のプラグインのインスタンスに対して、次の公開メソッドをリフレクションで呼びます。名前と引数を変えると呼び出し側が動かなくなります。
+
+| メソッド | 内容 |
+|---|---|
+| `Material CreateMaterial(string sourceFileName, string mateName, string defMaterialName, string shaderName, IEnumerable<KeyValuePair<string, float>> floats, Renderer renderer, int subMesh)` | `.mate` のファイル名、マテリアル名、既定マテリアル名、シェーダー名、Float プロパティの名前と値から新しいマテリアルを作ります。`renderer` の `subMesh` 番目に旧シェーダーのパスを追加描画します。パックに対応するマテリアルがない場合は null を返します |
+| `Cubemap CreateCubemap(Texture2D texture)` | キューブマップ用のプロパティに渡すテクスチャを `Cubemap` に変換します |
+
 ## ビルドと配備
 
-両リポジトリを同じ親フォルダーに置きます。ゲームを終了し、親フォルダーで ModItemExplorer から順にビルドします。ビルドだけ行う場合は `-p:Deploy=true` を省きます。
+ゲームを終了してからビルドします。ビルドだけ行う場合は `-p:Deploy=true` を省きます。
 
 ```powershell
-dotnet build .\CRC3D3.ModItemExplorer.Plugin -c Release -p:GameDir="D:\CRC 3D 3" -p:Deploy=true
-dotnet build .\CRC3D3.ShaderServant\NPLShading -c Release -p:GameDir="D:\CRC 3D 3" -p:Deploy=true
+dotnet build .\NPLShading -c Release -p:GameDir="D:\CRC 3D 3" -p:Deploy=true
 ```
 
 ## ライセンス

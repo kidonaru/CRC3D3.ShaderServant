@@ -4,7 +4,6 @@
     <AssemblyName>CRC3D3.ShaderServant</AssemblyName>
     <GameDir Condition="'$(GameDir)' == ''">$(GAME_DIR)</GameDir>
     <ManagedDir>$(GameDir)\CRC 3D 3_Data\Managed</ManagedDir>
-    <ExplorerDir>..\..\CRC3D3.ModItemExplorer.Plugin</ExplorerDir>
     <Version>1.5.0</Version>
   </PropertyGroup>
   <ItemGroup>
@@ -14,7 +13,6 @@
     <Reference Include="$(ManagedDir)\UnityEngine.AssetBundleModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\Unity.RenderPipelines.Core.Runtime.dll" Private="false" />
     <Reference Include="$(ManagedDir)\Unity.RenderPipelines.Universal.Runtime.dll" Private="false" />
-    <Reference Include="$(ExplorerDir)\bin\$(Configuration)\netstandard2.1\CRC3D3.ModItemExplorer.Plugin.dll" Private="false" />
   </ItemGroup>
   <Target Name="Deploy" AfterTargets="Build" Condition="'$(Deploy)' == 'true'">
     <Error Condition="!Exists('$(GameDir)\BepInEx\plugins')" Text="CRC 3D 3 のインストール先を GameDir に指定してください。" />
