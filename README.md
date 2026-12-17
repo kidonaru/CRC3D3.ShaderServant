@@ -28,3 +28,9 @@ CRC3D3 の URP で旧シェーダーを表示するため、対象オブジェ�
 dotnet build .\CRC3D3.ModItemExplorer.Plugin -c Release -p:GameDir="D:\CRC 3D 3" -p:Deploy=true
 dotnet build .\CRC3D3.ShaderServant\NPLShading -c Release -p:GameDir="D:\CRC 3D 3" -p:Deploy=true
 ```
+
+## ライセンス
+
+GPL-3.0 です。全文は [LICENSE.txt](LICENSE.txt) にあります。
+
+このプラグインは、krypto5863 氏の [COM3D2.ShaderServant](https://github.com/krypto5863/COM3D2.ShaderServant) を kidonaru が改変したものです。2026 年 12 月に CRC 3D 3 向けに移植し、ModItemExplorer で使うようにしました。変更内容は Git の履歴で確認できます。
