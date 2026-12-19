@@ -11,6 +11,7 @@ namespace ShaderServant
 		private static readonly LegacyPass Opaque = new LegacyPass(RenderPassEvent.AfterRenderingOpaques);
 		private static readonly LegacyPass Transparent = new LegacyPass(RenderPassEvent.AfterRenderingTransparents);
 		private static readonly ShaderTagId LightMode = new ShaderTagId("LightMode");
+		private static readonly int CameraDepthTexture = Shader.PropertyToID("_CameraDepthTexture");
 		private readonly List<LegacyDraw> visible = new List<LegacyDraw>();
 		private readonly Plane[] planes = new Plane[6];
 
@@ -18,6 +19,7 @@ namespace ShaderServant
 
 		internal static void Register(Renderer renderer, int subMesh, Material material)
 		{
+			var depthPass = FindPass(material, new ShaderTagId("ShadowCaster"));
 			for (var i = 0; i < material.passCount; i++)
 			{
 				if (material.shader.FindPassTagValue(i, LightMode) != new ShaderTagId("ForwardBase"))
@@ -27,7 +29,19 @@ namespace ShaderServant
 				draw.Material = material;
 				draw.SubMesh = subMesh;
 				draw.Pass = i;
+				draw.DepthPass = depthPass;
+				depthPass = -1;
 			}
+		}
+
+		private static int FindPass(Material material, ShaderTagId lightMode)
+		{
+			for (var i = 0; i < material.passCount; i++)
+			{
+				if (material.shader.FindPassTagValue(i, LightMode) == lightMode)
+					return i;
+			}
+			return -1;
 		}
 
 		internal static void Enqueue(ScriptableRenderContext context, Camera camera)
@@ -64,8 +78,27 @@ namespace ShaderServant
 			var cmd = CommandBufferPool.Get("ShaderServant");
 			foreach (var draw in visible)
 				draw.Draw(cmd, transparent);
+			if (!transparent)
+				DrawPrepassDepth(cmd, ref renderingData);
 			context.ExecuteCommandBuffer(cmd);
 			CommandBufferPool.Release(cmd);
+		}
+
+		// 深度プリパスは URP のパスしか描かないため、そこで作った深度テクスチャに旧シェーダーの物を足す。
+		// 足さないと、深度テクスチャを読む後処理が奥の景色をこの物の上に描く。
+		// 不透明物の後に写した深度テクスチャ (カラー形式) には既に含まれる。
+		private void DrawPrepassDepth(CommandBuffer cmd, ref RenderingData renderingData)
+		{
+			if (!(Shader.GetGlobalTexture(CameraDepthTexture) is RenderTexture depth) || depth.format != RenderTextureFormat.Depth)
+				return;
+			cmd.SetRenderTarget(depth);
+			foreach (var draw in visible)
+			{
+				if (draw.DepthPass >= 0)
+					cmd.DrawRenderer(draw.Target, draw.Material, draw.SubMesh, draw.DepthPass);
+			}
+			var renderer = renderingData.cameraData.renderer;
+			cmd.SetRenderTarget(renderer.cameraColorTargetHandle, renderer.cameraDepthTargetHandle);
 		}
 
 		private static int Compare(LegacyDraw a, LegacyDraw b)
@@ -85,6 +118,8 @@ namespace ShaderServant
 		public Material Material;
 		public int SubMesh;
 		public int Pass;
+		/// <summary>深度テクスチャへ描くパス。無ければ -1</summary>
+		public int DepthPass;
 		internal float Distance;
 
 		private static readonly int Culling = Shader.PropertyToID("_Culling");
